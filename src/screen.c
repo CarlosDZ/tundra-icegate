@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <poll.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,6 +7,7 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include <xkbcommon/xkbcommon.h>
@@ -14,16 +16,19 @@
 #include "ext-session-lock-v1-client-protocol.h"
 #include "field.h"
 #include "paint.h"
-#include "xdg-shell-client-protocol.h"
+#include "power.h"
+#include "stage.h"
 
 #define FILE_MAX (1 << 20)
 #define SOCKET_PATH "/run/tundra-icegate/icegate.sock"
+#define SCREEN_ETC "/etc/tundra/icegate/screen"
+#define ART_ETC "/etc/tundra/icegate/art"
 #define OUTPUTS_MAX 8
+#define BATTERY_MS 30000
+#define ASK_MS 5000
 
 struct view {
 	struct wl_surface *surface;
-	struct xdg_surface *xdg;
-	struct xdg_toplevel *top;
 	struct ext_session_lock_surface_v1 *lock;
 	struct wl_output *output;
 	int w, h, ready;
@@ -33,7 +38,6 @@ static struct {
 	struct wl_display *dpy;
 	struct wl_compositor *comp;
 	struct wl_shm *shm;
-	struct xdg_wm_base *wm;
 	struct wl_seat *seat;
 	struct wl_keyboard *kbd;
 	struct ext_session_lock_manager_v1 *locker;
@@ -47,8 +51,15 @@ static struct {
 	struct xkb_state *state;
 	struct field field;
 	struct look look;
+	struct stage *stage;
+	struct power power;
 	const char *socket;
-	int done, failed;
+	int asking;
+	char asked[64];
+	size_t nasked;
+	uint64_t ask_at, battery_at, out_at;
+	int next, leaving, plain;
+	int lock_mode, done, failed;
 } s;
 
 static const char *setting(const char *name, const char *fallback) {
@@ -62,7 +73,17 @@ static const char *setting(const char *name, const char *fallback) {
 	return fallback;
 }
 
-static int ask(const char *line, char *reply, size_t size) {
+static uint64_t mono_ms(void) {
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+}
+
+static int sooner(int a, int b) {
+	return a < 0 ? b : b < 0 ? a : a < b ? a : b;
+}
+
+static int ask_sync(const char *line, char *reply, size_t size) {
 	struct sockaddr_un a = {.sun_family = AF_UNIX};
 	snprintf(a.sun_path, sizeof(a.sun_path), "%s", s.socket);
 	int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -90,6 +111,19 @@ static int ask(const char *line, char *reply, size_t size) {
 	return n ? 0 : -1;
 }
 
+static void world(struct stage_world *w) {
+	time_t t = time(NULL);
+	struct tm tm;
+	localtime_r(&t, &tm);
+	w->field = &s.field;
+	w->battery = s.power.battery;
+	w->charging = s.power.charging;
+	w->hour = tm.tm_hour;
+	w->minute = tm.tm_min;
+	w->leaving = s.leaving;
+	w->now = mono_ms();
+}
+
 static void buffer_release(void *data, struct wl_buffer *b) {
 	(void)data;
 	wl_buffer_destroy(b);
@@ -97,7 +131,7 @@ static void buffer_release(void *data, struct wl_buffer *b) {
 
 static const struct wl_buffer_listener buffer_listener = {buffer_release};
 
-static void draw(struct view *v) {
+static void draw(struct view *v, const struct stage_world *w) {
 	if (!v->ready || v->w <= 0 || v->h <= 0)
 		return;
 	int stride = v->w * 4, size = stride * v->h;
@@ -114,10 +148,12 @@ static void draw(struct view *v) {
 		return;
 	}
 	struct tdraw_canvas *c = tdraw_canvas_new(px, v->w, v->h, stride);
-	if (c) {
+	if (c && s.stage)
+		s.next =
+		    sooner(s.next, stage_paint(s.stage, c, v->w, v->h, w, s.look.bg));
+	else if (c)
 		paint(c, v->w, v->h, &s.field, &s.look);
-		tdraw_canvas_free(c);
-	}
+	tdraw_canvas_free(c);
 	munmap(px, (size_t)size);
 	struct wl_shm_pool *pool = wl_shm_create_pool(s.shm, fd, size);
 	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, v->w, v->h, stride,
@@ -131,26 +167,80 @@ static void draw(struct view *v) {
 }
 
 static void draw_all(void) {
+	struct stage_world w;
+	world(&w);
+	s.next = s.stage ? stage_step(s.stage, &w) : -1;
 	for (int i = 0; i < s.nviews; i++)
-		draw(&s.views[i]);
+		draw(&s.views[i], &w);
+}
+
+static void reply(const char *r) {
+	if (s.asking >= 0)
+		close(s.asking);
+	s.asking = -1;
+	s.nasked = 0;
+	if (!field_reply(&s.field, r)) {
+		draw_all();
+		return;
+	}
+	if (!s.stage) {
+		s.done = 1;
+		return;
+	}
+	s.leaving = 1;
+	s.out_at = mono_ms();
+	draw_all();
+	if (stage_gone(s.stage))
+		s.done = 1;
 }
 
 static void submit(void) {
-	char line[PROTO_LINE_MAX], reply[64];
-	if (field_request(&s.field, line, sizeof(line)) < 0)
+	char line[PROTO_LINE_MAX];
+	struct sockaddr_un a = {.sun_family = AF_UNIX};
+	if (s.asking >= 0 || field_request(&s.field, line, sizeof(line)) < 0)
 		return;
-	int r = ask(line, reply, sizeof(reply));
+	snprintf(a.sun_path, sizeof(a.sun_path), "%s", s.socket);
+	int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	int ok = fd >= 0 && connect(fd, (struct sockaddr *)&a, sizeof(a)) == 0 &&
+	         dprintf(fd, "%s\n", line) > 0;
 	explicit_bzero(line, sizeof(line));
-	if (field_reply(&s.field, r < 0 ? "" : reply))
-		s.done = 1;
-	else
-		draw_all();
+	if (!ok) {
+		if (fd >= 0)
+			close(fd);
+		reply("");
+		return;
+	}
+	s.asking = fd;
+	s.ask_at = mono_ms();
+	field_sent(&s.field);
+	draw_all();
+}
+
+static void read_reply(void) {
+	ssize_t k =
+	    read(s.asking, s.asked + s.nasked, sizeof(s.asked) - 1 - s.nasked);
+	if (k < 0 && errno == EINTR)
+		return;
+	if (k > 0) {
+		s.nasked += (size_t)k;
+		if (s.nasked + 1 < sizeof(s.asked) && !memchr(s.asked, '\n', s.nasked))
+			return;
+	}
+	s.asked[s.nasked] = '\0';
+	char *nl = strchr(s.asked, '\n');
+	if (nl)
+		*nl = '\0';
+	char r[64];
+	snprintf(r, sizeof(r), "%s", s.asked);
+	reply(r);
 }
 
 static void key_event(xkb_keysym_t sym, const char *text, size_t n) {
 	int ctrl = xkb_state_mod_name_is_active(s.state, XKB_MOD_NAME_CTRL,
 	                                        XKB_STATE_MODS_EFFECTIVE) > 0;
 	enum key k = KEY_TEXT;
+	if (s.leaving || s.asking >= 0)
+		return;
 	if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter)
 		k = KEY_ENTER;
 	else if (sym == XKB_KEY_BackSpace)
@@ -244,13 +334,6 @@ static void seat_name(void *data, struct wl_seat *seat, const char *name) {
 
 static const struct wl_seat_listener seat_listener = {seat_caps, seat_name};
 
-static void wm_ping(void *data, struct xdg_wm_base *wm, uint32_t serial) {
-	(void)data;
-	xdg_wm_base_pong(wm, serial);
-}
-
-static const struct xdg_wm_base_listener wm_listener = {wm_ping};
-
 static void global(void *data, struct wl_registry *r, uint32_t name,
                    const char *iface, uint32_t version) {
 	(void)data, (void)version;
@@ -258,10 +341,7 @@ static void global(void *data, struct wl_registry *r, uint32_t name,
 		s.comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
 	else if (!strcmp(iface, wl_shm_interface.name))
 		s.shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
-	else if (!strcmp(iface, xdg_wm_base_interface.name)) {
-		s.wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
-		xdg_wm_base_add_listener(s.wm, &wm_listener, NULL);
-	} else if (!strcmp(iface, wl_seat_interface.name) && !s.seat) {
+	else if (!strcmp(iface, wl_seat_interface.name) && !s.seat) {
 		s.seat = wl_registry_bind(r, name, &wl_seat_interface, 5);
 		wl_seat_add_listener(s.seat, &seat_listener, NULL);
 	} else if (!strcmp(iface, wl_output_interface.name) &&
@@ -280,46 +360,14 @@ static void global_remove(void *data, struct wl_registry *r, uint32_t name) {
 static const struct wl_registry_listener registry_listener = {global,
                                                               global_remove};
 
-static void xdg_configure(void *data, struct xdg_surface *x, uint32_t serial) {
-	struct view *v = data;
-	xdg_surface_ack_configure(x, serial);
-	v->ready = 1;
-	draw(v);
-}
-
-static const struct xdg_surface_listener xdg_listener = {xdg_configure};
-
-static void top_configure(void *data, struct xdg_toplevel *t, int32_t w,
-                          int32_t h, struct wl_array *states) {
-	struct view *v = data;
-	(void)t, (void)states;
-	v->w = w > 0 ? w : 1280;
-	v->h = h > 0 ? h : 720;
-}
-
-static void top_close(void *data, struct xdg_toplevel *t) {
-	(void)data, (void)t;
-}
-
-static void top_bounds(void *data, struct xdg_toplevel *t, int32_t w,
-                       int32_t h) {
-	(void)data, (void)t, (void)w, (void)h;
-}
-
-static void top_caps(void *data, struct xdg_toplevel *t,
-                     struct wl_array *caps) {
-	(void)data, (void)t, (void)caps;
-}
-
-static const struct xdg_toplevel_listener top_listener = {
-    top_configure, top_close, top_bounds, top_caps};
-
 static void lock_configure(void *data, struct ext_session_lock_surface_v1 *l,
                            uint32_t serial, uint32_t w, uint32_t h) {
 	struct view *v = data;
+	struct stage_world wd;
 	ext_session_lock_surface_v1_ack_configure(l, serial);
 	v->w = (int)w, v->h = (int)h, v->ready = 1;
-	draw(v);
+	world(&wd);
+	draw(v, &wd);
 }
 
 static const struct ext_session_lock_surface_v1_listener lock_surface_listener =
@@ -337,21 +385,7 @@ static void finished(void *data, struct ext_session_lock_v1 *l) {
 static const struct ext_session_lock_v1_listener lock_listener = {locked,
                                                                   finished};
 
-static int show_login(void) {
-	struct view *v = &s.views[s.nviews++];
-	v->surface = wl_compositor_create_surface(s.comp);
-	v->xdg = xdg_wm_base_get_xdg_surface(s.wm, v->surface);
-	v->top = xdg_surface_get_toplevel(v->xdg);
-	xdg_surface_add_listener(v->xdg, &xdg_listener, v);
-	xdg_toplevel_add_listener(v->top, &top_listener, v);
-	xdg_toplevel_set_title(v->top, "icegate");
-	xdg_toplevel_set_app_id(v->top, "tundra-icegate");
-	xdg_toplevel_set_fullscreen(v->top, NULL);
-	wl_surface_commit(v->surface);
-	return 0;
-}
-
-static int show_lock(void) {
+static int show(void) {
 	if (!s.locker || !s.noutputs) {
 		fprintf(stderr, "screen: the compositor cannot lock\n");
 		return -1;
@@ -389,21 +423,97 @@ static void load_people(void) {
 	field_people(&s.field, u, n);
 }
 
+static void load_stage(void) {
+	const char *screens[] = {setting("ICEGATE_SCREEN", SCREEN_ETC),
+	                         ICEGATE_SHARE "/screen"};
+	const char *dirs[] = {setting("ICEGATE_ART", ART_ETC),
+	                      ICEGATE_SHARE "/art"};
+	char err[200];
+	s.stage = stage_open(screens, 2, dirs, 2, s.look.theme, mono_ms(), err,
+	                     sizeof(err));
+	if (err[0])
+		fprintf(stderr, "screen: %s%s\n", err,
+		        s.stage ? "" : "; the plain screen instead");
+}
+
+static int wait_ms(void) {
+	uint64_t now = mono_ms();
+	time_t t = time(NULL);
+	int ms = (int)(60 - t % 60) * 1000;
+	ms = sooner(ms, s.next);
+	ms = sooner(ms, (int)(s.battery_at + BATTERY_MS > now
+	                          ? s.battery_at + BATTERY_MS - now
+	                          : 0));
+	if (s.asking >= 0)
+		ms = sooner(
+		    ms, (int)(s.ask_at + ASK_MS > now ? s.ask_at + ASK_MS - now : 0));
+	if (s.leaving)
+		ms = sooner(ms, (int)(s.out_at + STAGE_OUT_MS > now
+		                          ? s.out_at + STAGE_OUT_MS - now
+		                          : 0));
+	return ms;
+}
+
+static void tick(void) {
+	uint64_t now = mono_ms();
+	if (now >= s.battery_at + BATTERY_MS) {
+		power_read(setting("ICEGATE_SYS", "/sys"), &s.power);
+		s.battery_at = now;
+	}
+	if (s.asking >= 0 && now >= s.ask_at + ASK_MS)
+		reply("");
+	if (s.leaving && (stage_gone(s.stage) || now >= s.out_at + STAGE_OUT_MS))
+		s.done = 1;
+	if (!s.done)
+		draw_all();
+}
+
+static void loop(void) {
+	int fd = wl_display_get_fd(s.dpy);
+	while (!s.done && !s.failed) {
+		while (wl_display_prepare_read(s.dpy) != 0)
+			wl_display_dispatch_pending(s.dpy);
+		wl_display_flush(s.dpy);
+		struct pollfd p[2] = {{fd, POLLIN, 0}, {s.asking, POLLIN, 0}};
+		int r = poll(p, s.asking >= 0 ? 2 : 1, wait_ms());
+		if (r > 0 && (p[0].revents & POLLIN)) {
+			if (wl_display_read_events(s.dpy) < 0)
+				break;
+		} else {
+			wl_display_cancel_read(s.dpy);
+		}
+		if (p[0].revents & (POLLERR | POLLHUP))
+			break;
+		if (wl_display_dispatch_pending(s.dpy) < 0)
+			break;
+		if (s.asking >= 0 && (p[1].revents & (POLLIN | POLLHUP | POLLERR)))
+			read_reply();
+		if (r == 0)
+			tick();
+	}
+}
+
 static int run(int lock) {
-	char reply[64];
+	char r[64];
 	const char *user = NULL;
+	s.asking = -1;
+	s.lock_mode = lock;
 	s.socket = setting("ICEGATE_SOCKET", SOCKET_PATH);
 	struct passwd *me = lock ? getpwuid(getuid()) : NULL;
 	if (me)
 		user = me->pw_name;
-	else if (!lock && ask("USER", reply, sizeof(reply)) == 0 &&
-	         !strncmp(reply, "USER ", 5) && strcmp(reply + 5, "-"))
-		user = reply + 5;
+	else if (!lock && ask_sync("USER", r, sizeof(r)) == 0 &&
+	         !strncmp(r, "USER ", 5) && strcmp(r + 5, "-"))
+		user = r + 5;
 	field_init(&s.field, lock, user);
 	if (!lock)
 		load_people();
-	if (look_load(&s.look, PAINT_SIZE) < 0)
+	s.plain = look_load(&s.look, PAINT_SIZE) == 0;
+	load_stage();
+	if (!s.stage && !s.plain)
 		return 1;
+	power_read(setting("ICEGATE_SYS", "/sys"), &s.power);
+	s.battery_at = mono_ms();
 	s.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	s.dpy = wl_display_connect(NULL);
 	if (!s.dpy || !s.xkb) {
@@ -413,16 +523,15 @@ static int run(int lock) {
 	struct wl_registry *reg = wl_display_get_registry(s.dpy);
 	wl_registry_add_listener(reg, &registry_listener, NULL);
 	wl_display_roundtrip(s.dpy);
-	if (!s.comp || !s.shm || (!lock && !s.wm) ||
-	    (lock ? show_lock() : show_login()) < 0)
+	if (!s.comp || !s.shm || show() < 0)
 		return 1;
-	while (!s.done && !s.failed && wl_display_dispatch(s.dpy) >= 0)
-		;
-	if (s.lock && s.done) {
+	loop();
+	if (s.lock && s.done && lock) {
 		ext_session_lock_v1_unlock_and_destroy(s.lock);
 		wl_display_roundtrip(s.dpy);
 	}
 	field_wipe(&s.field);
+	stage_free(s.stage);
 	return s.done ? 0 : 1;
 }
 

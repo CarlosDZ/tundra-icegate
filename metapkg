@@ -1,8 +1,8 @@
 name=tundra-icegate
 author=CarlosDZ
-version=0.1_2
+version=0.2_0
 v_date=2026-12-02
 license=GPL-3.0-or-later
-depends=tundra-libdraw>=0.5_1 tundra-borealis>=0.5_0
+depends=tundra-libdraw>=0.5_1 tundra-borealis>=0.5_1
 description=Login and lock screen of Tundra OS
 

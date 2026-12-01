@@ -1,0 +1,446 @@
+size = 6 10
+
+palette {
+	. = clear
+	t = text ccd2d6
+}
+
+base {
+}
+
+anim {
+	name = a
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 0 0
+}
+
+anim {
+	name = b
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 6 0
+}
+
+anim {
+	name = c
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 12 0
+}
+
+anim {
+	name = d
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 18 0
+}
+
+anim {
+	name = e
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 24 0
+}
+
+anim {
+	name = f
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 30 0
+}
+
+anim {
+	name = g
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 36 0
+}
+
+anim {
+	name = h
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 42 0
+}
+
+anim {
+	name = i
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 48 0
+}
+
+anim {
+	name = j
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 54 0
+}
+
+anim {
+	name = k
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 60 0
+}
+
+anim {
+	name = l
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 66 0
+}
+
+anim {
+	name = m
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 72 0
+}
+
+anim {
+	name = n
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 78 0
+}
+
+anim {
+	name = o
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 84 0
+}
+
+anim {
+	name = p
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 90 0
+}
+
+anim {
+	name = q
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 96 0
+}
+
+anim {
+	name = r
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 102 0
+}
+
+anim {
+	name = s
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 108 0
+}
+
+anim {
+	name = t
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 114 0
+}
+
+anim {
+	name = u
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 120 0
+}
+
+anim {
+	name = v
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 126 0
+}
+
+anim {
+	name = w
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 132 0
+}
+
+anim {
+	name = x
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 138 0
+}
+
+anim {
+	name = y
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 144 0
+}
+
+anim {
+	name = z
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 150 0
+}
+
+anim {
+	name = 0
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 156 0
+}
+
+anim {
+	name = 1
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 162 0
+}
+
+anim {
+	name = 2
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 168 0
+}
+
+anim {
+	name = 3
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 174 0
+}
+
+anim {
+	name = 4
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 180 0
+}
+
+anim {
+	name = 5
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 186 0
+}
+
+anim {
+	name = 6
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 192 0
+}
+
+anim {
+	name = 7
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 198 0
+}
+
+anim {
+	name = 8
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 204 0
+}
+
+anim {
+	name = 9
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 210 0
+}
+
+anim {
+	name = _
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 216 0
+}
+
+anim {
+	name = .
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 222 0
+}
+
+anim {
+	name = -
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 228 0
+}
+
+anim {
+	name = colon
+	loop = yes
+}
+
+frame {
+	ms = 500
+	png = font.png
+	at = 234 0
+}
+
+frame {
+	ms = 500
+	png = font.png
+	at = 258 0
+}
+
+anim {
+	name = percent
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 240 0
+}
+
+anim {
+	name = comma
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 246 0
+}
+
+anim {
+	name = bullet
+}
+
+frame {
+	ms = 1000
+	png = font.png
+	at = 252 0
+}

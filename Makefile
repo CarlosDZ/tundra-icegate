@@ -4,11 +4,12 @@ WAYLAND_SCANNER ?= wayland-scanner
 VERSION = $(shell grep '^version=' metapkg | cut -d= -f2)
 
 TUNDRA_STD  = -std=c11
-TUNDRA_DEFS = -D_GNU_SOURCE -DTUNDRA_ICEGATE_VERSION=\"$(VERSION)\"
+TUNDRA_DEFS = -D_GNU_SOURCE -DTUNDRA_ICEGATE_VERSION=\"$(VERSION)\" \
+              -DICEGATE_SHARE=\"$(PREFIX)/share/tundra/icegate\"
 TUNDRA_INC  = -Isrc -I$(PROTO)
 TUNDRA_WL_PKGS = wayland-client xkbcommon
 TUNDRA_WL_CFLAGS = $(shell $(PKG_CONFIG) --cflags $(TUNDRA_WL_PKGS))
-TUNDRA_SCREEN_LIBS = -ltundra-draw $(shell $(PKG_CONFIG) --libs $(TUNDRA_WL_PKGS))
+TUNDRA_SCREEN_LIBS = -ltundra-draw -ltundra-conf $(shell $(PKG_CONFIG) --libs $(TUNDRA_WL_PKGS))
 
 CONF_DEV ?= $(wildcard ../tundra-libconf)
 DRAW_DEV ?= $(wildcard ../tundra-libdraw)
@@ -26,6 +27,12 @@ CFLAGS ?= -Wall -Wextra -O2
 DAEMON = tundra-icegate
 SCREEN = icegate-screen
 
+TOA ?= toa
+ifneq ($(TOA_DEV),)
+TOA = $(TEST_ENV) $(abspath $(TOA_DEV))/build/toa
+endif
+ART = $(patsubst data/art/%.toas,$(BUILD)/art/%.toa,$(wildcard data/art/*.toas))
+
 BUILD = build
 SRCS = $(wildcard src/*.c)
 HDRS = $(wildcard src/*.h)
@@ -33,32 +40,27 @@ OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 DEPS = $(OBJS:.o=.d)
 COMMON = cli proto users
 DAEMON_OBJS = $(patsubst %,$(BUILD)/%.o,daemon auth session sock serve delay console $(COMMON))
-SCREEN_OBJS = $(patsubst %,$(BUILD)/%.o,screen field paint $(COMMON))
+SCREEN_OBJS = $(patsubst %,$(BUILD)/%.o,screen field paint scene stage power $(COMMON))
 
 PROTO = $(BUILD)/protocols
 WL_PROTOCOLS = $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols)
-XDG_SHELL_XML = $(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml
 LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml
-PROTO_NAMES = xdg-shell ext-session-lock-v1
+PROTO_NAMES = ext-session-lock-v1
 PROTO_HDRS = $(PROTO_NAMES:%=$(PROTO)/%-client-protocol.h)
 PROTO_SRCS = $(PROTO_NAMES:%=$(PROTO)/%-protocol.c)
 PROTO_OBJS = $(PROTO_SRCS:.c=.o)
 
-all: $(DAEMON) $(SCREEN)
+all: $(DAEMON) $(SCREEN) $(ART)
+
+$(BUILD)/art/%.toa: data/art/%.toas $(wildcard data/art/*.png)
+	@mkdir -p $(dir $@)
+	$(TOA) build $< -o $@
 
 $(DAEMON): $(DAEMON_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lpam
 
 $(SCREEN): $(SCREEN_OBJS) $(PROTO_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(TUNDRA_SCREEN_LIBS)
-
-$(PROTO)/xdg-shell-client-protocol.h: $(XDG_SHELL_XML)
-	@mkdir -p $(PROTO)
-	$(WAYLAND_SCANNER) client-header $< $@
-
-$(PROTO)/xdg-shell-protocol.c: $(XDG_SHELL_XML)
-	@mkdir -p $(PROTO)
-	$(WAYLAND_SCANNER) private-code $< $@
 
 $(PROTO)/ext-session-lock-v1-client-protocol.h: $(LOCK_XML)
 	@mkdir -p $(PROTO)
@@ -92,12 +94,12 @@ $(TEST_BUILD)/unit/%: tests/unit/%.c $(wildcard tests/unit/*.h) $(SRCS) $(HDRS)
 	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) -Itests/unit \
 		$(TUNDRA_DEFS) -o $@ $< $(TUNDRA_SCREEN_LIBS) $(TEST_RPATH)
 
-check-unit: $(UNIT_TESTS)
+check-unit: $(UNIT_TESTS) $(ART)
 	@rc=0; for t in $(UNIT_TESTS); do echo "# $$t"; $(TEST_ENV) $$t || rc=1; \
 		done; exit $$rc
 
 TEST_SCREEN = $(TEST_BUILD)/screen
-SCREEN_SRCS = $(patsubst %,src/%.c,screen field paint $(COMMON))
+SCREEN_SRCS = $(patsubst %,src/%.c,screen field paint scene stage power $(COMMON))
 
 $(TEST_SCREEN): $(SCREEN_SRCS) $(HDRS) $(PROTO_SRCS) | $(PROTO_HDRS)
 	@mkdir -p $(dir $@)
@@ -134,10 +136,14 @@ DESTDIR ?=
 
 PAM_FILES = tundra-icegate tundra-icegate-greeter
 
-install: $(DAEMON) $(SCREEN)
+install: $(DAEMON) $(SCREEN) $(ART)
 	install -Dm755 $(DAEMON) $(DESTDIR)$(PREFIX)/bin/$(DAEMON)
 	install -Dm755 $(SCREEN) $(DESTDIR)$(PREFIX)/libexec/tundra-icegate/screen
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/tundra-icegate/LICENSE
+	install -Dm644 data/screen $(DESTDIR)$(PREFIX)/share/tundra/icegate/screen
+	for f in $(ART); do \
+		install -Dm644 $$f $(DESTDIR)$(PREFIX)/share/tundra/icegate/art/$${f#$(BUILD)/art/} || exit 1; \
+	done
 	install -d $(DESTDIR)$(UNITDIR)
 	sed 's|@BINDIR@|$(PREFIX)/bin|' data/tundra-icegate.service.in \
 		>$(DESTDIR)$(UNITDIR)/tundra-icegate.service
@@ -155,4 +161,8 @@ uninstall:
 	rm -rf $(DESTDIR)$(PREFIX)/share/licenses/tundra-icegate
 	rm -f $(DESTDIR)$(UNITDIR)/tundra-icegate.service
 	rm -f $(DESTDIR)$(PREFIX)/lib/sysusers.d/tundra-icegate.conf
+	rm -f $(DESTDIR)$(PREFIX)/share/tundra/icegate/screen
+	for f in $(ART); do \
+		rm -f $(DESTDIR)$(PREFIX)/share/tundra/icegate/art/$${f#$(BUILD)/art/}; \
+	done
 

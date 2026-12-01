@@ -1,0 +1,29 @@
+canvas = 480 270
+font = font
+
+clock {
+	layer = sky hour
+	layer = quarter minute
+	at = 240 60
+	text = 240 88
+}
+
+user {
+	layer = user
+	at = 240 128
+	text = 240 146
+}
+
+password {
+	layer = field
+	at = 240 166
+	text = 240 166
+	note = 240 186 font-alert
+}
+
+battery {
+	layer = battery
+	at = 460 14
+	text = 438 14
+}
+

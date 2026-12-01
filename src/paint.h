@@ -9,6 +9,7 @@
 #define PAINT_SIZE 24
 
 struct look {
+	struct tdraw_theme *theme;
 	uint32_t bg, surface, focus, text, dim, alert;
 	struct tdraw_font *font;
 	int line;

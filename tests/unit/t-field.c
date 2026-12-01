@@ -75,6 +75,24 @@ int main(void) {
 	CHECK(field_reply(&f, "") == 0 &&
 	          !strcmp(f.note, "icegate does not answer"),
 	      "no answer says so");
+
+	field_init(&f, 0, "ana");
+	CHECK(!strcmp(field_state(&f), "empty") &&
+	          !strcmp(field_user_state(&f), "one"),
+	      "the field starts empty, with one person");
+	text("pw");
+	CHECK(!strcmp(field_state(&f), "typing"), "typing");
+	field_sent(&f);
+	CHECK(!strcmp(field_state(&f), "checking"), "checking, once sent");
+	field_reply(&f, "FAIL 2");
+	CHECK(!strcmp(field_state(&f), "wrong"), "wrong, after a failure");
+	text("x");
+	CHECK(!strcmp(field_state(&f), "typing"), "typing again leaves it");
+	field_sent(&f);
+	field_reply(&f, "WAIT 1");
+	CHECK(!strcmp(field_state(&f), "wait"), "wait, when it came too early");
+	field_people(&f, two, 2);
+	CHECK(!strcmp(field_user_state(&f), "many"), "many, with two people");
 	field_wipe(&f);
 	return test_summary();
 }

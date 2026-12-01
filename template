@@ -1,12 +1,12 @@
 # Template file for 'tundra-icegate'
 pkgname=tundra-icegate
-version=0.1
-revision=2
-depends="tundra-libdraw>=0.5_1 tundra-borealis>=0.5_0"
+version=0.2
+revision=0
+depends="tundra-libdraw>=0.5_1 tundra-borealis>=0.5_1"
 build_style=gnu-makefile
 make_check_target=check-unit
 conf_files="/etc/pam.d/tundra-icegate /etc/pam.d/tundra-icegate-greeter"
-hostmakedepends="pkg-config wayland-devel"
+hostmakedepends="pkg-config wayland-devel tundra-libtoa"
 makedepends="pam-devel tundra-libconf-devel tundra-libdraw-devel wayland-devel
  wayland-protocols libxkbcommon-devel"
 short_desc="Login and lock screen of Tundra OS"

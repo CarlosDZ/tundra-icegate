@@ -70,6 +70,7 @@ enum act field_key(struct field *f, enum key k, const char *text, size_t n) {
 	case KEY_TEXT:
 		type(f, text, n);
 		f->note[0] = '\0';
+		f->last = 0;
 		return ACT_DRAW;
 	case KEY_BACK:
 		back(f);
@@ -97,13 +98,30 @@ int field_request(const struct field *f, char *line, size_t size) {
 	return n > 0 && (size_t)n < size ? 0 : -1;
 }
 
+void field_sent(struct field *f) { f->checking = 1; }
+
+const char *field_state(const struct field *f) {
+	return f->checking      ? "checking"
+	       : f->last == 'F' ? "wrong"
+	       : f->last == 'W' ? "wait"
+	       : f->pass_len    ? "typing"
+	                        : "empty";
+}
+
+const char *field_user_state(const struct field *f) {
+	return f->npeople > 1 ? "many" : "one";
+}
+
 int field_reply(struct field *f, const char *reply) {
 	unsigned wait = 0;
+	f->checking = 0;
+	f->last = 0;
 	if (!strcmp(reply, "OK")) {
 		clear_pass(f);
 		return 1;
 	}
 	if (sscanf(reply, "FAIL %u", &wait) == 1) {
+		f->last = 'F';
 		clear_pass(f);
 		char text[FIELD_NOTE_MAX];
 		if (wait)
@@ -112,6 +130,7 @@ int field_reply(struct field *f, const char *reply) {
 			snprintf(text, sizeof(text), "wrong password");
 		note(f, text, 1);
 	} else if (sscanf(reply, "WAIT %u", &wait) == 1) {
+		f->last = 'W';
 		char text[FIELD_NOTE_MAX];
 		snprintf(text, sizeof(text), "wait %u s", wait);
 		note(f, text, 1);

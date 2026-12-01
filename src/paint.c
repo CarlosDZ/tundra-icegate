@@ -28,7 +28,7 @@ int look_load(struct look *l, int size) {
 	l->text = pick(t, "text", 0xffccd2d6);
 	l->dim = pick(t, "dim", 0xff889196);
 	l->alert = pick(t, "alert", 0xffff1712);
-	tdraw_theme_free(t);
+	l->theme = t;
 	l->font = tdraw_font_open("ui", size, &err);
 	if (!l->font) {
 		fprintf(stderr, "screen: no ui font: %s\n", err);
@@ -40,7 +40,10 @@ int look_load(struct look *l, int size) {
 	return 0;
 }
 
-void look_free(struct look *l) { tdraw_font_free(l->font); }
+void look_free(struct look *l) {
+	tdraw_font_free(l->font);
+	tdraw_theme_free(l->theme);
+}
 
 static void centered(struct tdraw_canvas *c, const struct look *l, int w, int y,
                      const char *s, uint32_t color) {

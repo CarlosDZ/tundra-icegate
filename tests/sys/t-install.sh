@@ -20,6 +20,11 @@ check test -x "$WORK/usr/bin/tundra-icegate" -a \
 	-f "$WORK/etc/pam.d/tundra-icegate" -a \
 	-f "$WORK/etc/pam.d/tundra-icegate-greeter"
 
+DESC="and the design, with its drawings"
+check test -f "$WORK/usr/share/tundra/icegate/screen" -a \
+	-f "$WORK/usr/share/tundra/icegate/art/font.toa" -a \
+	-f "$WORK/usr/share/tundra/icegate/art/field.toa"
+
 DESC="the unit runs the installed daemon"
 check grep -qx "ExecStart=/usr/bin/tundra-icegate" "$UNIT"
 

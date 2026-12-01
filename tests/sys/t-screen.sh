@@ -63,23 +63,34 @@ typed() {
 	done
 }
 
-"$BO/build/test/tundra-borealis" --entry "$SCREEN" login 2>"$WORK/login.log" &
-bo=$!
-ready
-typed 45 28
-sleep 0.3
-typed 31 18 46 19 18 20 24 28
-i=0
-while kill -0 $bo 2>/dev/null && [ $i -lt 50 ]; do
-	i=$((i + 1))
-	sleep 0.1
-done
-kill $bo 2>/dev/null
-wait $bo
-check "$?" "0" "the login ends borealis when the password is right"
-check "$(tr '\n' '|' <"$WORK/requests")" "USER|LOGIN ana x|LOGIN ana secreto|" \
-	"it asks for the last user, then sends what was typed"
-rm -f "$WORK/borealis-test"
+login() {
+	: >"$WORK/requests"
+	"$BO/build/test/tundra-borealis" --entry "$SCREEN" login 2>"$WORK/login.log" &
+	bo=$!
+	ready
+	typed 45 28
+	sleep 0.3
+	typed 31 18 46 19 18 20 24 28
+	i=0
+	while kill -0 $bo 2>/dev/null && [ $i -lt 50 ]; do
+		i=$((i + 1))
+		sleep 0.1
+	done
+	kill $bo 2>/dev/null
+	wait $bo
+	check "$?" "0" "$1: the login ends borealis when the password is right"
+	check "$(tr '\n' '|' <"$WORK/requests")" \
+		"USER|LOGIN ana x|LOGIN ana secreto|" \
+		"$1: it asks for the last user, then sends what was typed"
+	rm -f "$WORK/borealis-test"
+}
+
+export ICEGATE_SCREEN="$B/data/screen" ICEGATE_ART="$B/build/art"
+login "the screen of the design"
+check "$(grep -c 'plain screen' "$WORK/login.log")" "0" "drawn from the design"
+ICEGATE_SCREEN=/nonexistent ICEGATE_ART=/nonexistent login "with no design"
+check "$(grep -c 'plain screen' "$WORK/login.log")" "1" \
+	"the plain screen, and it says why"
 
 TUNDRA_BOREALIS_LOCK="$SCREEN lock" "$BO/build/test/tundra-borealis" \
 	2>"$WORK/lock.log" &

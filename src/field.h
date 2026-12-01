@@ -21,13 +21,17 @@ struct field {
 	size_t pass_len;
 	char note[FIELD_NOTE_MAX];
 	int alert;
+	int checking, last;
 };
 
 void field_init(struct field *f, int lock, const char *user);
 void field_people(struct field *f, const struct user *u, int n);
 enum act field_key(struct field *f, enum key k, const char *text, size_t n);
 int field_request(const struct field *f, char *line, size_t size);
+void field_sent(struct field *f);
 int field_reply(struct field *f, const char *reply);
+const char *field_state(const struct field *f);
+const char *field_user_state(const struct field *f);
 void field_wipe(struct field *f);
 
 #endif
