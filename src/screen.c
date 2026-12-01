@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -372,8 +373,11 @@ static int run(int lock) {
 	char reply[64];
 	const char *user = NULL;
 	s.socket = setting("ICEGATE_SOCKET", SOCKET_PATH);
-	if (!lock && ask("USER", reply, sizeof(reply)) == 0 &&
-	    !strncmp(reply, "USER ", 5) && strcmp(reply + 5, "-"))
+	struct passwd *me = lock ? getpwuid(getuid()) : NULL;
+	if (me)
+		user = me->pw_name;
+	else if (!lock && ask("USER", reply, sizeof(reply)) == 0 &&
+	         !strncmp(reply, "USER ", 5) && strcmp(reply + 5, "-"))
 		user = reply + 5;
 	field_init(&s.field, lock, user);
 	if (look_load(&s.look, PAINT_SIZE) < 0)

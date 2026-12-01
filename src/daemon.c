@@ -15,6 +15,7 @@
 
 #include "auth.h"
 #include "cli.h"
+#include "console.h"
 #include "proto.h"
 #include "serve.h"
 #include "session.h"
@@ -28,6 +29,7 @@
 #define BOREALIS "/usr/bin/tundra-borealis"
 #define SCREEN "/usr/libexec/tundra-icegate/screen"
 #define TTY "/dev/tty1"
+#define THEME "/etc/tundra/theme"
 #define FILE_MAX (1 << 20)
 #define DEATHS 3
 #define DEATH_WINDOW_MS 10000
@@ -104,12 +106,31 @@ static void save_last(const char *dir) {
 		perror("icegate last user error");
 }
 
+static void blank(void) {
+	const char *tty = setting("ICEGATE_TTY", TTY);
+	char seq[64];
+	size_t n;
+	if (!*tty)
+		return;
+	char *theme = slurp(setting("ICEGATE_THEME", THEME), &n);
+	int len = console_blank(console_background(theme, theme ? n : 0, 0), seq,
+	                        sizeof(seq));
+	free(theme);
+	int fd = open(tty, O_WRONLY | O_NOCTTY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	if (len > 0 && write(fd, seq, (size_t)len) < 0)
+		perror("tundra-icegate console error");
+	close(fd);
+}
+
 static void start_greeter(void) {
 	static char *argv[] = {BOREALIS, "--entry", SCREEN, "login", NULL};
 	static char *test_argv[2];
 	const char *cmd = setting("ICEGATE_GREETER", NULL);
 	const char *tty = setting("ICEGATE_TTY", TTY);
 	s.phase = PHASE_GREETER;
+	blank();
 	load_users();
 	load_last();
 	test_argv[0] = (char *)cmd;
@@ -126,6 +147,7 @@ static void start_session(void) {
 	const char *cmd = setting("ICEGATE_SESSION", NULL);
 	const char *tty = setting("ICEGATE_TTY", TTY);
 	test_argv[0] = (char *)cmd;
+	blank();
 	struct session_spec spec = {PAM_USER,     s.users[s.session].name,
 	                            "user",       *tty ? tty : NULL,
 	                            *tty ? 1 : 0, cmd ? test_argv : argv};
@@ -148,8 +170,10 @@ static void handle(int fd, const char *dir) {
 	if (st.v == V_AUTH) {
 		int ok = auth_check(PAM_USER, s.users[st.user].name, r.pass) == 0;
 		st = serve_done(&s, &r, st.user, ok, now_ms());
-		if (st.start)
+		if (st.start) {
 			save_last(dir);
+			blank();
+		}
 	}
 	explicit_bzero(&r, sizeof(r));
 	sock_reply(fd, st.reply);

@@ -32,7 +32,7 @@ HDRS = $(wildcard src/*.h)
 OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 DEPS = $(OBJS:.o=.d)
 COMMON = cli proto users
-DAEMON_OBJS = $(patsubst %,$(BUILD)/%.o,daemon auth session sock serve delay $(COMMON))
+DAEMON_OBJS = $(patsubst %,$(BUILD)/%.o,daemon auth session sock serve delay console $(COMMON))
 SCREEN_OBJS = $(patsubst %,$(BUILD)/%.o,screen field paint $(COMMON))
 
 PROTO = $(BUILD)/protocols

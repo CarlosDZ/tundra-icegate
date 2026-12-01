@@ -12,14 +12,17 @@ and the lock in tundra-borealis.
 
 ## The screen
 
-The theme's background and the password field; at login, the user above it,
-the last one who came in. Only people log in: users from uid 1000 with a shell
-of `/etc/shells`, never root nor the users of the system.
+The theme's background and the password field, with the user above it: at
+login, the last one who came in; at the lock, the user of the session. Only
+people log in: users from uid 1000 with a shell of `/etc/shells`, never root
+nor the users of the system. The keyboard layout is `XKB_DEFAULT_LAYOUT` of
+`/etc/environment`, at login too. Between one screen and the next, tty1 shows
+only the theme's background.
 
 | Key | Does |
 |-----|------|
 | Enter | Sends the password |
-| Tab | Types the name of another user, at login |
+| Tab | At login, types the name of another user in place of the name |
 | Esc | Clears the password, or goes back to the last user |
 | Ctrl + U | Clears what is being typed |
 
@@ -41,7 +44,7 @@ letters and digits. Answers: `USER name`, `OK`, `FAIL seconds`, `WAIT seconds`,
 | `/usr/lib/systemd/system/tundra-icegate.service` | On tty1 instead of its text login; the other consoles keep theirs |
 | `/etc/pam.d/tundra-icegate` | The sessions of people, as `system-local-login` |
 | `/etc/pam.d/tundra-icegate-greeter` | The session of the login screen: no password, a logind session |
-| `/usr/lib/sysusers.d/tundra-icegate.conf` | The system user `tundra-icegate` |
+| `/usr/lib/sysusers.d/tundra-icegate.conf` | The system user `tundra-icegate`, made when the package is installed |
 | `/var/lib/tundra-icegate/last` | The last user who came in |
 
 `systemctl enable tundra-icegate` puts it on tty1 at the next boot.
