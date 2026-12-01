@@ -12,8 +12,7 @@ static enum act text(const char *s) {
 
 int main(void) {
 	field_init(&f, 0, "ana");
-	CHECK(!f.naming && !strcmp(f.name, "ana"),
-	      "the last user is already there");
+	CHECK(!strcmp(f.name, "ana"), "the last user is already there");
 	CHECK(field_key(&f, KEY_ENTER, "", 0) == ACT_NONE,
 	      "Enter with no password does nothing");
 	text("s3 ");
@@ -34,29 +33,40 @@ int main(void) {
 	          !strcmp(f.note, "wait 1 s"),
 	      "too early keeps the password");
 
-	field_key(&f, KEY_TAB, "", 0);
-	CHECK(f.naming && !f.name_len && !f.pass_len,
-	      "Tab lets another name be typed, from empty");
-	text("Bob 7-x");
-	CHECK(!strcmp(f.name, "ob7-x"), "only the letters of a name");
-	field_key(&f, KEY_ESC, "", 0);
-	CHECK(!f.naming && !strcmp(f.name, "ana"),
-	      "Esc goes back to the last user");
-	field_key(&f, KEY_TAB, "", 0);
-	text("charlie");
-	field_key(&f, KEY_ENTER, "", 0);
-	CHECK(!f.naming && !strcmp(f.name, "charlie"),
-	      "Enter takes the name and goes to the password");
+	struct user two[2] = {{"ana", 1000}, {"bob", 1001}};
+	field_people(&f, two, 2);
+	CHECK(field_key(&f, KEY_TAB, "", 0) == ACT_DRAW && !strcmp(f.name, "bob") &&
+	          !f.pass_len && !f.note[0],
+	      "Tab goes to the next person, and clears the password");
+	CHECK(field_key(&f, KEY_TAB, "", 0) == ACT_DRAW && !strcmp(f.name, "ana"),
+	      "and round again");
+	text("Bob 7");
+	CHECK(!strcmp(f.name, "ana") && f.pass_len == 5,
+	      "what is typed is always the password");
+	CHECK(field_key(&f, KEY_ESC, "", 0) == ACT_DRAW && !f.pass_len,
+	      "Esc clears it");
+	field_people(&f, two, 1);
+	CHECK(field_key(&f, KEY_TAB, "", 0) == ACT_NONE && !strcmp(f.name, "ana"),
+	      "with only one person, Tab does nothing");
+	field_init(&f, 0, "zoe");
+	field_people(&f, two, 2);
+	CHECK(field_key(&f, KEY_TAB, "", 0) == ACT_DRAW && !strcmp(f.name, "ana"),
+	      "from someone not listed, Tab starts at the first");
+	text("pw");
 	CHECK(field_reply(&f, "DENIED") == 0 && !strcmp(f.note, "no such user"),
 	      "a name that may not log in");
 	text("pw");
 	CHECK(field_reply(&f, "OK") == 1 && !f.pass_len, "OK ends the screen");
 
 	field_init(&f, 0, NULL);
-	CHECK(f.naming, "with no last user, the name comes first");
+	text("pw");
+	CHECK(field_key(&f, KEY_ENTER, "", 0) == ACT_NONE &&
+	          field_request(&f, line, sizeof(line)) == -1,
+	      "with no one to log in, nothing is sent");
 
 	field_init(&f, 1, NULL);
-	CHECK(field_key(&f, KEY_TAB, "", 0) == ACT_NONE && !f.naming,
+	field_people(&f, two, 2);
+	CHECK(field_key(&f, KEY_TAB, "", 0) == ACT_NONE && !f.name_len,
 	      "the lock has no Tab");
 	text("pw");
 	CHECK(field_request(&f, line, sizeof(line)) == 0 &&

@@ -22,8 +22,8 @@ only the theme's background.
 | Key | Does |
 |-----|------|
 | Enter | Sends the password |
-| Tab | At login, types the name of another user in place of the name |
-| Esc | Clears the password, or goes back to the last user |
+| Tab | At login, the next person, when there is more than one |
+| Esc | Clears the password |
 | Ctrl + U | Clears what is being typed |
 
 After a wrong password the next try waits: none after the first, 2 s after

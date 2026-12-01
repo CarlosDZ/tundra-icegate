@@ -16,6 +16,7 @@
 #include "paint.h"
 #include "xdg-shell-client-protocol.h"
 
+#define FILE_MAX (1 << 20)
 #define SOCKET_PATH "/run/tundra-icegate/icegate.sock"
 #define OUTPUTS_MAX 8
 
@@ -369,6 +370,25 @@ static int show_lock(void) {
 	return 0;
 }
 
+static char *slurp(const char *path, size_t *len) {
+	FILE *f = fopen(path, "re");
+	char *buf = f ? malloc(FILE_MAX) : NULL;
+	*len = buf ? fread(buf, 1, FILE_MAX, f) : 0;
+	if (f)
+		fclose(f);
+	return buf;
+}
+
+static void load_people(void) {
+	static struct user u[USERS_MAX];
+	size_t pl, sl;
+	char *pw = slurp("/etc/passwd", &pl), *sh = slurp("/etc/shells", &sl);
+	int n = pw && sh ? users_human(pw, pl, sh, sl, u, USERS_MAX) : 0;
+	free(pw);
+	free(sh);
+	field_people(&s.field, u, n);
+}
+
 static int run(int lock) {
 	char reply[64];
 	const char *user = NULL;
@@ -380,6 +400,8 @@ static int run(int lock) {
 	         !strncmp(reply, "USER ", 5) && strcmp(reply + 5, "-"))
 		user = reply + 5;
 	field_init(&s.field, lock, user);
+	if (!lock)
+		load_people();
 	if (look_load(&s.look, PAINT_SIZE) < 0)
 		return 1;
 	s.xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);

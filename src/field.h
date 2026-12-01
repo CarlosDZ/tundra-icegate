@@ -13,10 +13,10 @@ enum act { ACT_NONE, ACT_DRAW, ACT_SEND };
 
 struct field {
 	int lock;
-	int naming;
 	char name[USER_NAME_MAX + 1];
 	size_t name_len;
-	char kept[USER_NAME_MAX + 1];
+	char people[USERS_MAX][USER_NAME_MAX + 1];
+	int npeople, at;
 	char pass[PROTO_PASS_MAX + 1];
 	size_t pass_len;
 	char note[FIELD_NOTE_MAX];
@@ -24,6 +24,7 @@ struct field {
 };
 
 void field_init(struct field *f, int lock, const char *user);
+void field_people(struct field *f, const struct user *u, int n);
 enum act field_key(struct field *f, enum key k, const char *text, size_t n);
 int field_request(const struct field *f, char *line, size_t size);
 int field_reply(struct field *f, const char *reply);

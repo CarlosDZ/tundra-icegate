@@ -72,18 +72,15 @@ int main(void) {
 	field_reply(&f, "FAIL 2");
 	paint(c, W, H, &f, &l);
 	CHECK(has(0xffff0000u, 0, 140, W, 160), "and a failure below, in red");
+	struct user two[2] = {{"ana", 1000}, {"jo", 1001}};
 	field_init(&f, 0, "ana");
+	field_people(&f, two, 2);
 	field_key(&f, KEY_TAB, "", 0);
 	paint(c, W, H, &f, &l);
-	CHECK(!has(0xffffffffu, 0, 40, W, 80) &&
-	          has(0xff0000ffu, 150, 52, 250, 68) &&
-	          !has(0xff0000ffu, 20, 94, 380, 106),
-	      "Tab: no name above but the cursor, and the field waits");
-	field_key(&f, KEY_TEXT, "bo", 2);
-	paint(c, W, H, &f, &l);
-	CHECK(has(0xffffffffu, 150, 52, 250, 68) &&
-	          !has(0xffffffffu, 20, 90, 380, 110),
-	      "the other name is typed above, where the user goes");
+	CHECK(has(0xffffffffu, 192, 52, 208, 68) &&
+	          !has(0xffffffffu, 189, 52, 191, 68) &&
+	          has(0xff0000ffu, 20, 94, 380, 106),
+	      "Tab draws the next person above, and the field keeps its cursor");
 	field_init(&f, 1, "ana");
 	paint(c, W, H, &f, &l);
 	CHECK(has(0xffffffffu, 150, 60, 250, 80) &&

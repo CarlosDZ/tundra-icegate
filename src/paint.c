@@ -65,8 +65,6 @@ void paint(struct tdraw_canvas *c, int w, int h, const struct field *f,
 	int nw = tdraw_text_width(l->font, f->name, f->name_len);
 	int nx = (w - (nw > 0 ? nw : 0)) / 2, ny = y - 2 * lh;
 	tdraw_text(c, l->font, nx, ny, f->name, f->name_len, l->text);
-	if (f->naming)
-		tdraw_fill(c, nx + (nw > 0 ? nw : 0) + 1, ny + 2, 2, lh - 4, l->focus);
 	struct tdraw_pen fill = {l->surface, 0, 1}, line = {l->focus, 1, 1};
 	tdraw_rect(c, (float)x, (float)y, (float)fw, (float)fh, 8, &fill);
 	tdraw_rect(c, (float)x + 0.5f, (float)y + 0.5f, (float)fw - 1,
@@ -80,8 +78,7 @@ void paint(struct tdraw_canvas *c, int w, int h, const struct field *f,
 	int ty = y + (fh - lh) / 2;
 	tdraw_text(c, l->font, x + pad, ty, shown, n, l->text);
 	int cx = x + pad + tdraw_text_width(l->font, shown, n);
-	if (!f->naming)
-		tdraw_fill(c, cx + 1, ty + 2, 2, lh - 4, l->focus);
+	tdraw_fill(c, cx + 1, ty + 2, 2, lh - 4, l->focus);
 	if (f->note[0])
 		centered(c, l, w, y + fh + lh, f->note, f->alert ? l->alert : l->dim);
 }
