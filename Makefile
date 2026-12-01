@@ -1,9 +1,25 @@
 CC = gcc
+PKG_CONFIG ?= pkg-config
+WAYLAND_SCANNER ?= wayland-scanner
 VERSION = $(shell grep '^version=' metapkg | cut -d= -f2)
 
 TUNDRA_STD  = -std=c11
 TUNDRA_DEFS = -D_GNU_SOURCE -DTUNDRA_ICEGATE_VERSION=\"$(VERSION)\"
-TUNDRA_INC  = -Isrc
+TUNDRA_INC  = -Isrc -I$(PROTO)
+TUNDRA_WL_PKGS = wayland-client xkbcommon
+TUNDRA_WL_CFLAGS = $(shell $(PKG_CONFIG) --cflags $(TUNDRA_WL_PKGS))
+TUNDRA_SCREEN_LIBS = -ltundra-draw $(shell $(PKG_CONFIG) --libs $(TUNDRA_WL_PKGS))
+
+CONF_DEV ?= $(wildcard ../tundra-libconf)
+DRAW_DEV ?= $(wildcard ../tundra-libdraw)
+TOA_DEV ?= $(wildcard ../tundra-libtoa)
+DEV_BUILDS   = $(foreach d,$(CONF_DEV) $(DRAW_DEV) $(TOA_DEV),$(abspath $(d))/build)
+TUNDRA_INC  += $(foreach d,$(CONF_DEV) $(DRAW_DEV),-I$(d)/include)
+TUNDRA_SCREEN_LIBS := $(DEV_BUILDS:%=-L%) $(DEV_BUILDS:%=-Wl,-rpath-link,%) \
+                      $(TUNDRA_SCREEN_LIBS)
+TEST_RPATH   = $(DEV_BUILDS:%=-Wl,-rpath,%)
+empty :=
+TEST_ENV = $(if $(DEV_BUILDS),LD_LIBRARY_PATH=$(subst $(empty) ,:,$(strip $(DEV_BUILDS))))
 
 CFLAGS ?= -Wall -Wextra -O2
 
@@ -17,20 +33,48 @@ OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 DEPS = $(OBJS:.o=.d)
 COMMON = cli proto users
 DAEMON_OBJS = $(patsubst %,$(BUILD)/%.o,daemon auth session sock serve delay $(COMMON))
-SCREEN_OBJS = $(patsubst %,$(BUILD)/%.o,screen $(COMMON))
+SCREEN_OBJS = $(patsubst %,$(BUILD)/%.o,screen field paint $(COMMON))
+
+PROTO = $(BUILD)/protocols
+WL_PROTOCOLS = $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols)
+XDG_SHELL_XML = $(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml
+LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml
+PROTO_NAMES = xdg-shell ext-session-lock-v1
+PROTO_HDRS = $(PROTO_NAMES:%=$(PROTO)/%-client-protocol.h)
+PROTO_SRCS = $(PROTO_NAMES:%=$(PROTO)/%-protocol.c)
+PROTO_OBJS = $(PROTO_SRCS:.c=.o)
 
 all: $(DAEMON) $(SCREEN)
 
 $(DAEMON): $(DAEMON_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lpam
 
-$(SCREEN): $(SCREEN_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+$(SCREEN): $(SCREEN_OBJS) $(PROTO_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(TUNDRA_SCREEN_LIBS)
 
-$(BUILD)/%.o: src/%.c
+$(PROTO)/xdg-shell-client-protocol.h: $(XDG_SHELL_XML)
+	@mkdir -p $(PROTO)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+$(PROTO)/xdg-shell-protocol.c: $(XDG_SHELL_XML)
+	@mkdir -p $(PROTO)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+$(PROTO)/ext-session-lock-v1-client-protocol.h: $(LOCK_XML)
+	@mkdir -p $(PROTO)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+$(PROTO)/ext-session-lock-v1-protocol.c: $(LOCK_XML)
+	@mkdir -p $(PROTO)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+$(PROTO)/%.o: $(PROTO)/%.c
+	$(CC) $(CFLAGS) $(TUNDRA_WL_CFLAGS) -c $< -o $@
+
+$(BUILD)/%.o: src/%.c | $(PROTO_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
-		-MMD -MP -c $< -o $@
+		$(TUNDRA_WL_CFLAGS) -MMD -MP -c $< -o $@
 
 -include $(DEPS)
 
@@ -46,11 +90,20 @@ UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%,$(wildcard tests/uni
 $(TEST_BUILD)/unit/%: tests/unit/%.c $(wildcard tests/unit/*.h) $(SRCS) $(HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) -Itests/unit \
-		$(TUNDRA_DEFS) -o $@ $<
+		$(TUNDRA_DEFS) -o $@ $< $(TUNDRA_SCREEN_LIBS) $(TEST_RPATH)
 
 check-unit: $(UNIT_TESTS)
-	@rc=0; for t in $(UNIT_TESTS); do echo "# $$t"; $$t || rc=1; done; \
-		exit $$rc
+	@rc=0; for t in $(UNIT_TESTS); do echo "# $$t"; $(TEST_ENV) $$t || rc=1; \
+		done; exit $$rc
+
+TEST_SCREEN = $(TEST_BUILD)/screen
+SCREEN_SRCS = $(patsubst %,src/%.c,screen field paint $(COMMON))
+
+$(TEST_SCREEN): $(SCREEN_SRCS) $(HDRS) $(PROTO_SRCS) | $(PROTO_HDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
+		$(TUNDRA_WL_CFLAGS) -DICEGATE_TEST -o $@ $(SCREEN_SRCS) $(PROTO_SRCS) \
+		$(TUNDRA_SCREEN_LIBS) $(TEST_RPATH)
 
 TEST_DAEMON = $(TEST_BUILD)/tundra-icegate
 TEST_TOOLS = $(TEST_BUILD)/tools/ask
@@ -64,11 +117,13 @@ $(TEST_BUILD)/tools/%: tests/tools/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CFLAGS) -D_GNU_SOURCE -o $@ $<
 
-check: check-unit all $(TEST_DAEMON) $(TEST_TOOLS)
+BOREALIS_DEV ?= $(wildcard ../tundra-borealis)
+
+check: check-unit all $(TEST_DAEMON) $(TEST_SCREEN) $(TEST_TOOLS)
 	@./$(DAEMON) --version | grep -qx "tundra-icegate $(VERSION)" && \
 		echo "ok - tundra-icegate --version" || \
 		{ echo "not ok - tundra-icegate --version"; exit 1; }
-	@sh tests/sys/run.sh
+	@$(TEST_ENV) BOREALIS_DEV=$(abspath $(BOREALIS_DEV)) sh tests/sys/run.sh
 
 .PHONY: all install uninstall clean check check-unit
 

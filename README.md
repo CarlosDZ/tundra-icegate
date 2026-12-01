@@ -10,6 +10,30 @@ and the lock in tundra-borealis.
 | `/usr/libexec/tundra-icegate/screen login` | The system user `tundra-icegate` | Draws the login in borealis's entry mode |
 | `/usr/libexec/tundra-icegate/screen lock` | The user of the session | Draws the lock, launched by borealis |
 
+## The screen
+
+The theme's background and the password field; at login, the user above it,
+the last one who came in. Only people log in: users from uid 1000 with a shell
+of `/etc/shells`, never root nor the users of the system.
+
+| Key | Does |
+|-----|------|
+| Enter | Sends the password |
+| Tab | Types the name of another user, at login |
+| Esc | Clears the password, or goes back to the last user |
+| Ctrl + U | Clears what is being typed |
+
+After a wrong password the next try waits: none after the first, 2 s after
+the next three, then 20 s each. The account is never locked.
+
+## Socket
+
+`/run/tundra/icegate.sock`, a line each way. The login screen, as
+`tundra-icegate`, may ask `USER` and `LOGIN name password`; a session only
+`UNLOCK password`, for its own user. The password goes with `%XX` for all but
+letters and digits. Answers: `USER name`, `OK`, `FAIL seconds`, `WAIT seconds`,
+`DENIED` and `BAD`.
+
 ## Exit status
 
 `0` on success, `1` when it cannot run and `2` on invalid usage.
