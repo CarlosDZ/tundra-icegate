@@ -15,14 +15,16 @@ SRCS = $(wildcard src/*.c)
 HDRS = $(wildcard src/*.h)
 OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 DEPS = $(OBJS:.o=.d)
-SHARED = $(filter-out $(BUILD)/daemon.o $(BUILD)/screen.o,$(OBJS))
+COMMON = cli proto users
+DAEMON_OBJS = $(patsubst %,$(BUILD)/%.o,daemon auth session sock serve delay $(COMMON))
+SCREEN_OBJS = $(patsubst %,$(BUILD)/%.o,screen $(COMMON))
 
 all: $(DAEMON) $(SCREEN)
 
-$(DAEMON): $(BUILD)/daemon.o $(SHARED)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+$(DAEMON): $(DAEMON_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lpam
 
-$(SCREEN): $(BUILD)/screen.o $(SHARED)
+$(SCREEN): $(SCREEN_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
 $(BUILD)/%.o: src/%.c
@@ -50,10 +52,23 @@ check-unit: $(UNIT_TESTS)
 	@rc=0; for t in $(UNIT_TESTS); do echo "# $$t"; $$t || rc=1; done; \
 		exit $$rc
 
-check: check-unit all
+TEST_DAEMON = $(TEST_BUILD)/tundra-icegate
+TEST_TOOLS = $(TEST_BUILD)/tools/ask
+
+$(TEST_DAEMON): $(DAEMON_OBJS:$(BUILD)/%.o=src/%.c) $(HDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
+		-DICEGATE_TEST -o $@ $(DAEMON_OBJS:$(BUILD)/%.o=src/%.c) -lpam
+
+$(TEST_BUILD)/tools/%: tests/tools/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(TUNDRA_STD) $(CFLAGS) -D_GNU_SOURCE -o $@ $<
+
+check: check-unit all $(TEST_DAEMON) $(TEST_TOOLS)
 	@./$(DAEMON) --version | grep -qx "tundra-icegate $(VERSION)" && \
 		echo "ok - tundra-icegate --version" || \
 		{ echo "not ok - tundra-icegate --version"; exit 1; }
+	@sh tests/sys/run.sh
 
 .PHONY: all install uninstall clean check check-unit
 
