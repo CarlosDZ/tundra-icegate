@@ -28,11 +28,23 @@ the next three, then 20 s each. The account is never locked.
 
 ## Socket
 
-`/run/tundra/icegate.sock`, a line each way. The login screen, as
+`/run/tundra-icegate/icegate.sock`, a line each way. The login screen, as
 `tundra-icegate`, may ask `USER` and `LOGIN name password`; a session only
 `UNLOCK password`, for its own user. The password goes with `%XX` for all but
 letters and digits. Answers: `USER name`, `OK`, `FAIL seconds`, `WAIT seconds`,
 `DENIED` and `BAD`.
+
+## Install
+
+| File | What |
+|------|------|
+| `/usr/lib/systemd/system/tundra-icegate.service` | On tty1 instead of its text login; the other consoles keep theirs |
+| `/etc/pam.d/tundra-icegate` | The sessions of people, as `system-local-login` |
+| `/etc/pam.d/tundra-icegate-greeter` | The session of the login screen: no password, a logind session |
+| `/usr/lib/sysusers.d/tundra-icegate.conf` | The system user `tundra-icegate` |
+| `/var/lib/tundra-icegate/last` | The last user who came in |
+
+`systemctl enable tundra-icegate` puts it on tty1 at the next boot.
 
 ## Exit status
 

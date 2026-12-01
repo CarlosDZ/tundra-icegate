@@ -1,6 +1,7 @@
 #!/bin/sh
 if [ "$(id -u)" != 0 ]; then
-	[ -t 0 ] && exec sudo sh "$0" "$@"
+	[ -t 0 ] && exec sudo env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" \
+		BOREALIS_DEV="$BOREALIS_DEV" sh "$0" "$@"
 	echo "# the system tests need root; skipped"
 	exit 0
 fi

@@ -20,7 +20,7 @@
 #include "session.h"
 #include "sock.h"
 
-#define SOCKET_PATH "/run/tundra/icegate.sock"
+#define SOCKET_PATH "/run/tundra-icegate/icegate.sock"
 #define STATE_DIR "/var/lib/tundra-icegate"
 #define GREETER_USER "tundra-icegate"
 #define PAM_USER "tundra-icegate"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Tundra login screen
+Documentation=https://github.com/CarlosDZ/tundra-icegate
+Conflicts=getty@tty1.service
+After=getty@tty1.service systemd-user-sessions.service systemd-logind.service
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/tundra-icegate
+Restart=always
+RestartSec=1
+RuntimeDirectory=tundra-icegate
+StateDirectory=tundra-icegate
+KeyringMode=shared
+SendSIGHUP=yes
+
+[Install]
+Alias=display-manager.service
+WantedBy=multi-user.target
+

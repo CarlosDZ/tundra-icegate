@@ -128,15 +128,31 @@ check: check-unit all $(TEST_DAEMON) $(TEST_SCREEN) $(TEST_TOOLS)
 .PHONY: all install uninstall clean check check-unit
 
 PREFIX ?= /usr
+SYSCONFDIR ?= /etc
+UNITDIR ?= $(PREFIX)/lib/systemd/system
 DESTDIR ?=
+
+PAM_FILES = tundra-icegate tundra-icegate-greeter
 
 install: $(DAEMON) $(SCREEN)
 	install -Dm755 $(DAEMON) $(DESTDIR)$(PREFIX)/bin/$(DAEMON)
 	install -Dm755 $(SCREEN) $(DESTDIR)$(PREFIX)/libexec/tundra-icegate/screen
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/tundra-icegate/LICENSE
+	install -d $(DESTDIR)$(UNITDIR)
+	sed 's|@BINDIR@|$(PREFIX)/bin|' data/tundra-icegate.service.in \
+		>$(DESTDIR)$(UNITDIR)/tundra-icegate.service
+	chmod 644 $(DESTDIR)$(UNITDIR)/tundra-icegate.service
+	install -Dm644 data/tundra-icegate.sysusers \
+		$(DESTDIR)$(PREFIX)/lib/sysusers.d/tundra-icegate.conf
+	for f in $(PAM_FILES); do \
+		[ -e $(DESTDIR)$(SYSCONFDIR)/pam.d/$$f ] || \
+		install -Dm644 data/pam.d/$$f $(DESTDIR)$(SYSCONFDIR)/pam.d/$$f; \
+	done
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(DAEMON)
 	rm -rf $(DESTDIR)$(PREFIX)/libexec/tundra-icegate
 	rm -rf $(DESTDIR)$(PREFIX)/share/licenses/tundra-icegate
+	rm -f $(DESTDIR)$(UNITDIR)/tundra-icegate.service
+	rm -f $(DESTDIR)$(PREFIX)/lib/sysusers.d/tundra-icegate.conf
 

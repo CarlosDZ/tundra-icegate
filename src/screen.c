@@ -15,7 +15,7 @@
 #include "paint.h"
 #include "xdg-shell-client-protocol.h"
 
-#define SOCKET_PATH "/run/tundra/icegate.sock"
+#define SOCKET_PATH "/run/tundra-icegate/icegate.sock"
 #define OUTPUTS_MAX 8
 
 struct view {
