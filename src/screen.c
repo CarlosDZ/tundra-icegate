@@ -58,7 +58,7 @@ static struct {
 	char asked[64];
 	size_t nasked;
 	uint64_t ask_at, battery_at, out_at;
-	int next, leaving, plain;
+	int next, leaving, plain, no_in;
 	int lock_mode, done, failed;
 } s;
 
@@ -121,6 +121,7 @@ static void world(struct stage_world *w) {
 	w->hour = tm.tm_hour;
 	w->minute = tm.tm_min;
 	w->leaving = s.leaving;
+	w->no_in = s.no_in;
 	w->now = mono_ms();
 }
 
@@ -493,11 +494,12 @@ static void loop(void) {
 	}
 }
 
-static int run(int lock) {
+static int run(int lock, int no_in) {
 	char r[64];
 	const char *user = NULL;
 	s.asking = -1;
 	s.lock_mode = lock;
+	s.no_in = no_in;
 	s.socket = setting("ICEGATE_SOCKET", SOCKET_PATH);
 	struct passwd *me = lock ? getpwuid(getuid()) : NULL;
 	if (me)
@@ -544,9 +546,11 @@ int main(int argc, char **argv) {
 		cli_screen_usage(stdout);
 		return 0;
 	case CLI_LOGIN:
-		return run(0);
-	case CLI_LOCK:
-		return run(1);
+		return run(0, 0);
+	case CLI_LOCK: {
+		const char *now = getenv("ICEGATE_NOW");
+		return run(1, now && !strcmp(now, "1"));
+	}
 	default:
 		cli_screen_usage(stderr);
 		return 2;

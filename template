@@ -1,6 +1,6 @@
 # Template file for 'tundra-icegate'
 pkgname=tundra-icegate
-version=0.2
+version=0.3
 revision=0
 depends="tundra-libdraw>=0.5_1 tundra-borealis>=0.5_1"
 build_style=gnu-makefile

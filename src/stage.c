@@ -235,7 +235,7 @@ int stage_step(struct stage *st, const struct stage_world *w) {
 				continue;
 			if (!pc->started) {
 				pc->started = 1;
-				pc->phase = has(pc->art, "in") ? PH_IN : PH_STATE;
+				pc->phase = !w->no_in && has(pc->art, "in") ? PH_IN : PH_STATE;
 			}
 			if (w->leaving && pc->phase < PH_OUT) {
 				pc->gone = !has(pc->art, "out");
@@ -294,6 +294,18 @@ static int text(struct stage *st, struct tdraw_canvas *c, const char *font,
 	return next;
 }
 
+static int settled(const struct stage *st, int p, int leaving) {
+	int any = 0;
+	for (int l = 0; l < st->scene.part[p].nlayers; l++) {
+		if (!st->piece[p][l].art)
+			continue;
+		any = 1;
+		if (st->piece[p][l].phase != PH_STATE)
+			return 0;
+	}
+	return any || !leaving;
+}
+
 int stage_paint(struct stage *st, struct tdraw_canvas *c, int w, int h,
                 const struct stage_world *wd, uint32_t bg) {
 	const struct scene *sc = &st->scene;
@@ -315,6 +327,8 @@ int stage_paint(struct stage *st, struct tdraw_canvas *c, int w, int h,
 			tdraw_art(c, pc->art, ox + (e->at.x - aw / 2) * k,
 			          oy + (e->at.y - ah / 2) * k, k, 0);
 		}
+		if (!settled(st, p, wd->leaving))
+			continue;
 		buf[0] = '\0';
 		if (p == SCENE_USER)
 			snprintf(buf, sizeof(buf), "%s", f->name);

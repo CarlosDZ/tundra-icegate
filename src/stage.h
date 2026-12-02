@@ -15,7 +15,7 @@ struct stage_world {
 	const struct field *field;
 	int battery, charging;
 	int hour, minute;
-	int leaving;
+	int leaving, no_in;
 	uint64_t now;
 };
 

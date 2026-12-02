@@ -76,7 +76,12 @@ A layer plays the animation of its state, or shows its base without it:
 | `hour`, `minute` | `h00` to `h23`, `m00` to `m59`: the last one at or before the time, or the last of all before the first |
 
 When the screen appears each layer plays `in` once, and when the password is
-right `out`, for up to a second, before the session or the desktop. A font has
+right `out`, for up to a second, before the session or the desktop. With
+`ICEGATE_NOW=1` in its environment the lock comes whole at once, without
+`in`: borealis asks for it when the lid closes or before sleeping. The text of
+a part shows once its layers have played `in`, and goes when they start `out`,
+so the screen ends on the plain background. The drawings that come with
+icegate reveal themselves with a dither in `in` and undo it in `out`. A font has
 an animation for each character, named as it, and `colon`, `percent`, `comma`
 and `bullet` for the dots of the password. If no design can be read, a plain
 field is drawn instead and the screen says why.

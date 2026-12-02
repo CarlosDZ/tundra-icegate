@@ -71,8 +71,13 @@ int main(void) {
 		return test_summary();
 	struct field f;
 	field_init(&f, 0, "ana");
-	struct stage_world w = {&f, -1, 0, 14, 5, 0, 1000};
+	struct stage_world w = {&f, -1, 0, 14, 5, 0, 0, 1000};
 	struct tdraw_canvas *c = tdraw_canvas_new(px, W, H, W * 4);
+	CHECK(stage_step(st, &w) > 0, "the screen appears with the in of its layers");
+	stage_paint(st, c, W, H, &w, 0xff000000u);
+	CHECK(!seen(0xff404040u, 224, 318, 736, 346) || !seen(0xffffffffu, 420, 176, 540, 192),
+	      "partly drawn at first");
+	w.now = 1300;
 	stage_step(st, &w);
 	stage_paint(st, c, W, H, &w, 0xff000000u);
 	dump("empty");
@@ -100,8 +105,20 @@ int main(void) {
 	          seen(0xffff0000u, 300, 360, 660, 384),
 	      "wrong: the line and the note in red");
 	w.leaving = 1;
-	CHECK(stage_step(st, &w) < 0 && stage_gone(st),
-	      "with no out, it may go at once");
+	CHECK(stage_step(st, &w) >= 0 && !stage_gone(st), "leaving plays out");
+	w.now = 3300;
+	stage_step(st, &w);
+	stage_paint(st, c, W, H, &w, 0xff000000u);
+	CHECK(stage_gone(st) && !seen(0xff404040u, 0, 0, W, H),
+	      "and ends on the plain background");
+	stage_free(st);
+	st = stage_open(screens, 2, dirs, 2, theme, 0, why, sizeof(why));
+	w = (struct stage_world){&f, -1, 0, 14, 5, 0, 1, 4000};
+	field_init(&f, 1, "ana");
+	stage_step(st, &w);
+	stage_paint(st, c, W, H, &w, 0xff000000u);
+	CHECK(seen(0xff404040u, 224, 318, 736, 346),
+	      "the lock that comes at once is whole from the start");
 	tdraw_canvas_free(c);
 	stage_free(st);
 	tdraw_theme_free(theme);
